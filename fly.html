@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Generic Browser Flight Simulator</title>
+<!-- The map tile servers (OpenStreetMap, OpenTopoMap) ask browsers to say which site the tiles are
+     for, so this page sends its origin (never the path) to other sites. -->
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<meta name="theme-color" content="#10182e" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/tab.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<style>
+  /* The look of the generic browser apps: tiles on dark ink, plate lettering, yellow for what is chosen, pink for the way on. Hard shadows, small corners, no blur. */
+  @font-face { font-family: "Slot Head"; src: url("slotboard.ttf") format("truetype"); ascent-override: 91%; descent-override: 21%; line-gap-override: 0%; font-display: swap; }
+  :root { --panel: rgb(16 24 46 / .88); --line: #3f5287; --text: #fff; --muted: #b3bfdc; --accent: #ffd23a; --ink: #10182e; --red: #e5316b; --tile: #2b3b64;
+    --sans: "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif; --mono: var(--sans); --dots: "Slot Head", "Arial Narrow", sans-serif; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--text);
+    font: 13px/1.4 var(--sans); }
+  canvas { display: block; }
+  .panel { position: absolute; background: var(--panel); box-shadow: 3px 3px 0 #080d1c; border-radius: 9px;
+    padding: 14px 16px; border: 1px solid var(--line); }
+  #settings { top: 12px; left: 12px; width: 260px; max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: none; }
+  #settings h1 { font: 400 19px/1.2 var(--dots); margin: 0 0 8px; }
+  #settings h1 .title { height: 46px; width: auto; object-fit: contain; object-position: left; }
+  #settings label { display: block; color: var(--muted); font: 600 12px/1.4 var(--mono); margin: 10px 0 4px; }
+  #settings select, #settings input[type=text] { width: 100%; min-width: 0; padding: 6px 11px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--tile); color: var(--text); font: inherit; }
+  #settings .row { display: flex; gap: 6px; }
+  #settings #giftRow { margin-top: 10px; }
+  #settings .row[hidden] { display: none; }
+  #settings .apRow { margin-top: 10px; }
+  #apSearchHint:empty { display: none; }
+  #settings .sortRow { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+  #settings .sortRow select { width: auto; margin: 8px 0 4px; padding: 3px 8px; font-size: 11px; }
+  #settings button { padding: 6px 14px; border-radius: 7px; border: none; background: var(--accent);
+    color: var(--ink); cursor: pointer; font: 600 11px var(--mono); white-space: nowrap; }
+  #settings input[type=range] { width: 100%; accent-color: var(--accent); }
+  #settings .hint { color: var(--muted); font-size: 11px; margin-top: 4px; min-height: 14px; }
+  #settings.collapsed .body { display: none; }
+  #settings h1 { display: flex; align-items: center; gap: 6px; font-size: 17px; }
+  #settings h1 > :not(.title) { flex: none; }      /* the round buttons stay round */
+  #settings h1 .home { font: 700 15px var(--sans); display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center;
+    border-radius: 50%; color: var(--text); background: var(--tile); text-decoration: none; }
+  #settings h1 .home:hover { background: #3f5287; }
+  #settings h1 .title { flex: 1; min-width: 0; }
+  #settings #langBtn { float: right; padding: 4px 9px; background: var(--tile); color: var(--text); font-size: 10px; line-height: 1.4; }
+  #settings.collapsed #langBtn { display: none; }
+  #toggleSettings { float: right; background: transparent !important; color: var(--muted) !important; padding: 0 4px !important; }
+  #hud { top: 12px; right: 12px; width: 236px; font-variant-numeric: tabular-nums; }
+  #hud .k { color: var(--muted); font: 600 12px/1.6 var(--mono); white-space: nowrap; }
+  #hud .line { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  #hud .big { font: italic 400 25px/1.2 var(--dots); white-space: nowrap; }
+  #throttleBar { height: 8px; margin: 4px 0 6px; overflow: hidden;
+    background: var(--tile); }
+  #throttleFill { height: 100%; width: 50%; background: var(--accent); }
+  #compass { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 360px; height: 30px;
+    overflow: hidden; background: var(--panel); border-radius: 7px; border: 1px solid var(--line); }
+  #compassTape { position: absolute; top: 0; height: 100%; white-space: nowrap; }
+  #compass::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; margin-left: -1px; height: 100%; background: var(--red); }
+  .tick.card { color: #fff; font: 400 17px/29px var(--dots); }
+  .tick { position: absolute; top: 0; line-height: 28px; width: 40px; margin-left: -20px; text-align: center; font: 500 11px/28px var(--mono); color: var(--muted); }
+  #help { left: 284px; max-width: calc(100vw - 296px); color: var(--muted); font-size: 11px; }
+  #help { display: grid; grid-template-columns: auto auto auto auto; gap: 2px 10px; bottom: 26px; }
+  #help b { color: var(--text); font: 600 11px/1.6 var(--mono); white-space: nowrap; }
+  #attrib { position: absolute; bottom: 4px; right: 8px; font-size: 11px; color: #ddd; text-shadow: 0 0 3px #000; }
+  #attrib a { color: #fff; }
+  #msg { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); font: italic 400 34px/1.15 var(--dots); width: max-content; max-width: max(300px, 100vw - 580px);
+    text-align: center; text-shadow: 0 0 3px #000, 0 2px 10px #000; pointer-events: none; }
+  #msg small { display: block; font: 500 13px/1.5 var(--sans); margin-top: 6px; }
+  #hud #hApt { font-size: 11px; text-align: right; }
+  /* ---- touch / smartphone ---- */
+  body.touch { touch-action: none; -webkit-user-select: none; user-select: none; }
+  body.touch #help { display: none; }
+  body.touch #hud { width: 178px; font-size: 11px; padding: 7px 12px; top: 6px; right: 6px; border-radius: 9px; }
+  body.touch #hud > :nth-child(6), body.touch #hud > :nth-child(7), body.touch #hud > :nth-child(8),
+  body.touch #hud > :nth-child(9), body.touch #hud > :nth-child(11) { display: none; }
+  body.touch #attrib { font-size: 8px; left: 80px; right: 180px; bottom: 2px; text-align: center; }
+  body.touch #loading { display: none; }
+  body.touch #msg { font-size: 21px; top: 32%; max-width: calc(100vw - 400px); }
+  @media (orientation: portrait) { body.touch #msg { max-width: 90vw; } }
+  #hud #hWx { font-size: 11px; text-align: right; }
+  body.touch #hud #hWxRow { display: none; }
+  body.touch #hud .big { font-size: 19px; line-height: 1.2; }
+  body.touch #hud .k { font-size: 9px; line-height: 1.6; }
+  body.touch #hud .line { line-height: 1.3; }
+  body.touch #hud #hApt { font-size: 9px; line-height: 1.25; }
+  body.touch #settings { width: 220px; }
+  body.touch #compass { width: 220px; top: 6px; }
+  #touchUI { display: none; }
+  body:not(.touch) .touch-only { display: none; }
+  body.touch #touchUI { display: block; }
+  #touchUI button { font: 600 11px/1.2 var(--mono); color: #fff; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 7px; padding: 12px 14px; touch-action: none; }
+  #touchUI button.off { opacity: .55; text-decoration: line-through; }
+  #touchUI button:active { background: var(--accent); color: var(--ink); }
+  #thrBox { position: absolute; left: 12px; bottom: 16px; width: 54px; height: 52vh; border-radius: 9px;
+    background: var(--panel);
+    border: 1px solid var(--line); overflow: hidden; touch-action: none; }
+  #thrFill { position: absolute; bottom: 0; left: 0; right: 0; background: var(--accent); }
+  #thrBox span { position: absolute; top: 0; padding: 13px 0 5px; width: 100%; text-align: center; font: 600 10px var(--mono); color: #fff; background: rgb(16 24 46 / .85); }
+  #tBtns { position: absolute; right: 10px; bottom: 14px; display: grid; grid-template-columns: repeat(2, 74px); gap: 6px; }
+  #tBtns button { padding: 10px 0; }
+  #tBtns .hold { padding: 14px 0; }
+  #tBtns button.on { background: var(--accent); color: var(--ink); }
+  #tBtns .wide { grid-column: span 2; }
+  #tBtns #tSpecial { background: var(--red) !important; color: #fff !important; border-color: transparent !important; }
+  #tiltBtn { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); padding: 14px 22px !important;
+    background: var(--accent) !important; color: var(--ink) !important; font-size: 14px !important; }
+  #recenter { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: none; }
+  #touchUI.tilting #recenter { display: block; }
+  #tiltDot { position: absolute; left: 50%; bottom: 80px; margin-left: -30px; width: 60px; height: 60px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.35); display: none; }
+  #touchUI.tilting #tiltDot { display: block; }
+  /* the on-screen joystick (Controls: Touch joystick); the tilt button is not needed then */
+  #stickBase { display: none; position: absolute; left: calc(84px + env(safe-area-inset-left)); bottom: 18px;
+    width: min(150px, 40vh); height: min(150px, 40vh); border-radius: 50%; touch-action: none;
+    background: radial-gradient(circle, rgba(255,255,255,.2) 1.3px, transparent 1.8px) 50% 50% / 11px 11px, rgb(16 24 46 / .7); border: 1px solid rgba(255,255,255,.35); }
+  #stickBase::before, #stickBase::after { content: ""; position: absolute; background: rgba(255,255,255,.18); }
+  #stickBase::before { left: 50%; top: 12%; bottom: 12%; width: 2px; margin-left: -1px; }
+  #stickBase::after { top: 50%; left: 12%; right: 12%; height: 2px; margin-top: -1px; }
+  #stickBase i { position: absolute; left: 50%; top: 50%; width: 40%; height: 40%; margin: -20% 0 0 -20%; border-radius: 50%; z-index: 1;
+    background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); transition: transform .12s ease-out; }
+  #stickBase.held i { transition: none; }
+  body.stick #stickBase { display: block; }
+  /* helicopter (easy mode): FASTER / SLOWER beside the buttons, and the band of the throttle that holds the height */
+  #heliBtns { display: none; position: absolute; right: calc(176px + env(safe-area-inset-right)); bottom: 14px; flex-direction: column; gap: 6px; }
+  #heliBtns button { width: 76px; padding: 12px 0; line-height: 1.25; border-radius: 7px; }
+  body.heliEasy #heliBtns { display: flex; }
+  body.heliEasy #touchUI[lang=de] #thrBox::after { content: "HALTEN"; }
+  body.heliEasy #thrBox::after { content: "HOLD"; position: absolute; left: 0; right: 0; top: 45%; height: 10%; display: flex;
+    align-items: center; justify-content: center; font: 600 10px var(--mono); color: #fff; background: rgb(16 24 46 / .85);
+    border-top: 1px solid var(--red); border-bottom: 1px solid var(--red); pointer-events: none; }
+  body.stick #tiltBtn, body.stick #recenter, body.stick #tiltDot { display: none !important; }
+  #tiltDot i { position: absolute; left: 24px; top: 24px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); }
+  /* the overview map: bottom right, on a phone between the menu and the joystick */
+  /* place search: the best matches, to pick from */
+  .matches { overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--ink); }
+  .matches[hidden] { display: none; }
+  .matches button, #settings .matches button { display: block; width: 100%; margin: 0; padding: 9px 13px; border: 0; border-radius: 0; background: none; color: var(--text);
+    font: 500 13px/1.35 var(--sans); text-align: left; text-transform: none; white-space: normal; cursor: pointer; }
+  .matches button + button, #settings .matches button + button { border-top: 1px solid var(--line); }
+  .matches button:hover, .matches button:focus-visible, #settings .matches button:hover { background: rgba(255,255,255,.12); }
+  .matches b { display: block; font-weight: 600; }
+  .matches span { display: block; color: var(--muted); font-size: 11px; }
+  #mapCard { right: 12px; bottom: 62px; width: 236px; padding: 0; overflow: hidden; }
+  #mapCard[hidden], #mapOpen[hidden] { display: none; }
+  #mapCard .view { position: relative; height: 178px; cursor: pointer; background: var(--ink); }
+  #mapCard canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #mapCard .base { filter: grayscale(1) invert(1) sepia(1) hue-rotate(185deg) saturate(1.6) brightness(.8); }
+  #mapCard .foot { display: flex; justify-content: space-between; gap: 8px; padding: 7px 14px 9px; font: 600 12px/1.4 var(--mono); white-space: nowrap; }
+  #mapCard .foot b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #mapCard .foot span { flex: none; color: var(--muted); }
+  #mapCard button { position: absolute; top: 7px; right: 7px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+    background: var(--ink); color: #fff; font: 500 17px/1 var(--mono); cursor: pointer; }
+  #mapCard .zoom { position: absolute; right: 7px; bottom: 7px; display: flex; flex-direction: column; gap: 5px; }
+  #mapCard .zoom button { position: static; }
+  #mapCard .big { top: 40px; display: grid; place-items: center; }
+  #mapCard.large { width: min(860px, calc(100vw - 310px)); z-index: 6; }
+  #mapCard.large .view { height: clamp(260px, calc(100dvh - 450px), 620px); }
+  #mapOpen { position: absolute; right: 12px; bottom: 62px; padding: 9px 16px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--panel); color: #fff; font: 600 11px var(--mono); cursor: pointer; }
+  body.touch #mapCard { right: auto; bottom: auto; left: calc(78px + env(safe-area-inset-left)); top: 78px; width: 158px; border-radius: 9px; }
+  body.touch #mapCard .view { height: 108px; }
+  body.touch #mapCard .foot { padding: 5px 10px 6px; font-size: 9px; gap: 6px; }
+  body.touch #mapCard button { width: 32px; height: 32px; top: 4px; right: 4px; }
+  body.touch #mapCard .zoom { right: 4px; bottom: 4px; gap: 2px; }
+  body.touch #mapCard .big { top: 4px; right: auto; left: 4px; }
+  body.touch #mapCard.large { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); top: 8px; width: auto; z-index: 18; }
+  body.touch #mapCard.large .view { height: calc(100dvh - 50px); }
+  body.touch #mapOpen { right: auto; bottom: auto; left: calc(78px + env(safe-area-inset-left)); top: 78px; }
+  @media (orientation: landscape) { body.touch.mapOn #msg { max-width: calc(100vw - 490px); } }
+  @media (orientation: portrait) {
+    body.touch #mapCard:not(.large), body.touch #mapOpen { left: 12px; top: 140px; }
+    body.touch.mapOn #msg { top: max(40%, 335px); }
+  }
+  @media (orientation: portrait) and (max-height: 800px) { body.touch.mapOn #msg { left: calc(50% + 34px); max-width: calc(100vw - 92px); } }
+  #loading { position: absolute; bottom: 40px; right: 12px; color: var(--muted); font-size: 12px; text-shadow: 0 0 3px #000; }
+
+  /* ---- phone menu: folded up it is just the menu button; opened it is a
+     scrollable sheet that closes again after a choice. Kept clear of the camera hole (safe area). ---- */
+  body.touch #settings { left: calc(6px + env(safe-area-inset-left)); top: 6px; width: auto; padding: 5px;
+    max-height: calc(100dvh - 12px); overflow-y: auto; z-index: 20; }
+  body.touch #settings h1 { margin: 0; gap: 6px; }
+  body.touch #settings h1 .home, body.touch #toggleSettings { width: 38px; height: 38px; border-radius: 50%; }
+  body.touch #toggleSettings { float: none; font-size: 0 !important; background: var(--tile) !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 7h16M4 12h16M4 17h16' stroke='%23e8eef6' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important; background-position: center !important; background-size: 20px !important; }
+  body.touch #settings.collapsed h1 .title { display: none; }
+  body.touch #settings:not(.collapsed) { width: min(300px, calc(100vw - 24px)); padding: 8px 12px 12px;
+    background: #10182ef5; }
+  body.touch #settings #langBtn { height: 38px; min-width: 38px; padding: 0 8px; font-size: 12px; }
+  body.touch #settings:not(.collapsed) h1 { margin-bottom: 4px; }
+  body.touch #settings:not(.collapsed) #toggleSettings { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6 6 18' stroke='%23e8eef6' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") !important; }
+  body.touch #settings select, body.touch #settings input[type=text] { padding: 9px 8px; font-size: 15px; }
+  body.touch #settings button { padding: 9px 12px; }
+  body.touch #settings label { margin-top: 10px; }
+  body.touch #hud { right: calc(6px + env(safe-area-inset-right)); }
+  body.touch #thrBox { left: calc(12px + env(safe-area-inset-left)); height: min(52vh, calc(100dvh - 90px)); }
+  body.touch #tBtns { right: calc(10px + env(safe-area-inset-right)); }
+  body.touch #attrib { left: calc(80px + env(safe-area-inset-left)); }
+  /* Held upright the cockpit does not fit: ask to turn the phone. */
+  #turnHint { display: none; }
+  @media (orientation: portrait) {
+    body.touch #turnHint { display: flex; position: absolute; inset: 0; z-index: 30; align-items: center; justify-content: center;
+      flex-direction: column; gap: 14px; background: #10182ef0; color: var(--text); font-size: 17px; text-align: center; padding: 24px; }
+    body.touch #turnHint svg { width: 64px; height: 64px; }
+  }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  #settings #apBtn, #settings #giftFly { background: var(--red); color: #fff; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+  <div id="settings" class="panel">
+    <h1><a class="home" href="./" title="About the simulator" aria-label="About the simulator">i</a><img class="title" src="logo.svg" alt="Generic Browser Flight Simulator" /> <button id="langBtn" type="button">DE</button><button id="toggleSettings" title="Collapse">▾</button></h1>
+    <div class="body">
+      <label>Aircraft</label>
+      <select id="aircraft"></select>
+      <div class="hint" id="aircraftAbout"></div>
+      <div id="giftRow" class="row" hidden><button id="targetsBtn">Present targets…</button>
+        <button id="giftFly" title="The autopilot flies to all targets and drops the presents">Deliver</button></div>
+      <div id="heliModeRow" hidden>
+        <label>Helicopter controls</label>
+        <select id="heliMode">
+          <option value="easy">Easy: holds height, stops by itself</option>
+          <option value="real">Realistic: collective and cyclic</option>
+        </select>
+      </div>
+      <div class="sortRow"><label for="preset">Start at</label>
+        <select id="presetSort" aria-label="Sort the start places" title="Sort the start places">
+          <option value="list">Standard order</option>
+          <option value="name">Name A–Z</option>
+          <option value="near">Nearest first</option>
+          <option value="used">Last used first</option>
+        </select></div>
+      <select id="preset"></select>
+      <label>Search a place (OpenStreetMap)</label>
+      <div class="row">
+        <input id="search" type="text" placeholder="e.g. Innsbruck, Yosemite…" />
+        <button id="searchBtn">Go</button>
+      </div>
+      <div class="hint" id="searchHint"></div>
+      <div class="matches" id="searchList" hidden></div>
+      <label for="look">Picture style</label>
+      <select id="look">
+        <option value="real">Realistic</option>
+        <option value="manga">Manga</option>
+        <option value="drift">Drift comic</option>
+      </select>
+      <label for="weather">Weather</label>
+      <select id="weather">
+        <option value="random">Random: changes as you fly</option>
+      </select>
+      <div class="sortRow"><label for="apDest">Autopilot to</label>
+        <select id="apSort" aria-label="Sort the destinations" title="Sort the destinations">
+          <option value="list">Standard order</option>
+          <option value="name">Name A–Z</option>
+          <option value="near">Nearest first</option>
+          <option value="used">Last used first</option>
+        </select></div>
+      <select id="apDest"><option value="hold">Hold heading and height</option></select>
+      <div class="row apRow">
+        <input id="apSearch" type="text" enterkeyhint="search" placeholder="Search a destination…" aria-label="Search a destination for the autopilot" />
+        <button id="apSearchBtn">Search</button>
+      </div>
+      <div class="hint" id="apSearchHint" role="status"></div>
+      <div class="matches" id="apSearchList" hidden></div>
+      <div class="row apRow">
+        <select id="apAgl" title="Height above the ground">
+          <option value="300">300 m above ground</option>
+          <option value="600">600 m above ground</option>
+          <option value="1000">1,000 m above ground</option>
+          <option value="1500">1,500 m above ground</option>
+          <option value="3000">3,000 m above ground</option>
+        </select>
+        <button id="apBtn">Switch on (Z)</button>
+      </div>
+      <div class="row apRow"><button id="ffBtn" title="Only while the autopilot flies" hidden>Fast forward (K)</button></div>
+      <label>Autopilot speed: <span id="apSpdVal">–</span></label>
+      <input id="apSpd" type="range" min="50" max="300" step="5" value="200" />
+      <label for="apRad">Circle at the destination</label>
+      <select id="apRad" title="How far from the destination it circles">
+        <option value="0">Tight (about 800 m)</option>
+        <option value="1500">1.5 km radius</option>
+        <option value="3000">3 km radius</option>
+        <option value="5000">5 km radius</option>
+        <option value="10000">10 km radius</option>
+        <option value="20000">20 km radius</option>
+      </select>
+      <div class="hint">On the ground it takes off first. Flies there at cruise speed and climbs over hills; at an airfield it lands. Steering takes over.</div>
+      <label>Map style</label>
+      <select id="style">
+        <option value="topo">OpenTopoMap (topographic)</option>
+        <option value="osm">OpenStreetMap standard</option>
+      </select>
+      <label>Map detail</label>
+      <select id="detail">
+        <option value="2">High (sharp labels nearby)</option>
+        <option value="1">Normal (fewer downloads)</option>
+      </select>
+      <label>Buildings</label>
+      <select id="osmBuildings">
+        <option value="on">From OpenStreetMap</option>
+        <option value="off">Off</option>
+      </select>
+      <label>Steering (tilt and controller)</label>
+      <select id="steerMode">
+        <option value="bank">Bank angle: tilt sets how far it banks</option>
+        <option value="rate">Roll rate: like a real control stick</option>
+      </select>
+      <label>Controls</label>
+      <select id="controls">
+        <option value="auto">Automatic (keyboard on computer, tilt on phone)</option>
+        <option value="keyboard">Keyboard</option>
+        <option value="touch">Touch &amp; tilt</option>
+        <option value="stick">Touch joystick (no tilting)</option>
+      </select>
+      <div class="touch-only">
+        <label>Tilt sensitivity: <span id="tiltSensVal">1.0×</span></label>
+        <input id="tiltSens" type="range" min="0.4" max="2.5" step="0.1" value="1" />
+        <div class="hint">Lower: you have to tilt further. Higher: small tilts steer harder.</div>
+      </div>
+      <label>Engine sound (M)</label>
+      <div class="row">
+        <select id="sound" style="width: 90px"><option value="on">On</option><option value="off">Off</option></select>
+        <input id="volume" type="range" min="0" max="100" step="5" value="70" aria-label="Volume" />
+      </div>
+      <label>Height exaggeration: <span id="exagVal">1.0×</span></label>
+      <input id="exag" type="range" min="1" max="3" step="0.1" value="1" />
+      <div class="row apRow" data-install hidden><button type="button">Install as an app</button></div>
+    </div>
+  </div>
+
+  <div id="compass"><div id="compassTape"></div></div>
+
+  <div id="hud" class="panel">
+    <div class="line"><span class="k">Speed</span><span class="big" id="hSpeed">0</span></div>
+    <div class="line"><span class="k">Altitude MSL</span><span class="big" id="hAlt">0</span></div>
+    <div class="line"><span class="k">Above ground</span><span id="hAgl">–</span></div>
+    <div class="line"><span class="k">Vertical speed</span><span id="hVs">0</span></div>
+    <div class="line"><span class="k">Heading</span><span id="hHdg">0°</span></div>
+    <div class="line"><span class="k">Throttle</span><span id="hThr">50%</span></div>
+    <div id="throttleBar"><div id="throttleFill"></div></div>
+    <div class="line"><span class="k">Position</span><span id="hPos">–</span></div>
+    <div class="line"><span class="k">Mode</span><span id="hMode">Normal</span></div>
+    <div class="line"><span class="k">Airfield</span><span id="hApt">–</span></div>
+    <div class="line"><span class="k">Buildings</span><span id="hBld">–</span></div>
+    <div class="line" id="hWxRow"><span class="k">Weather</span><span id="hWx">–</span></div>
+  </div>
+  <div id="help" class="panel">
+    <b>W / S</b><span>pitch down / up</span><b>A / D</b><span>roll left / right</span>
+    <b>Q / E</b><span>rudder</span><b>Shift / Ctrl</b><span>throttle ± (or + / −)</span>
+    <b>T</b><span>turbo</span><b>C</b><span>camera (chase / cockpit / far / side)</span>
+    <b>Drag / wheel</b><span>swing the view, zoom · V resets</span><b>Num 4 6 8 2</b><span>swing the view · PgUp / PgDn zoom</span>
+    <b>Helicopter</b><span>Shift climb, X sink, ↑ ↓ speed, ← → turn</span><b>Space</b><span>helicopter: stop and hover</span>
+    <b>R</b><span>respawn</span><b>P</b><span>pause</span>
+    <b>I</b><span>invert pitch</span><b>H</b><span>hide this help</span>
+    <b>B / Space</b><span>wheel brakes</span><b>G</b><span>park on the ground here</span>
+    <b>M</b><span>engine sound on / off</span><b>N</b><span>overview map on / off</span>
+    <b>L</b><span>overview map large / small</span><b>F</b><span>landing gear up / down</span>
+    <b>J</b><span>jump, winch, present, water, launch</span>
+    <b>K</b><span>fast forward (autopilot)</span>
+    <b>Controller</b><span>left stick, RT / LT throttle</span><b>A B X Y</b><span>brake, special, camera, sound</span>
+  </div>
+
+  <div id="turnHint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M17 3.5a7 7 0 0 1 3.5 3.5M7 20.5A7 7 0 0 1 3.5 17" stroke-linecap="round"/></svg><span>Please turn your phone sideways</span></div>
+  <div id="msg"></div>
+  <div id="loading"></div>
+  <div id="attrib"></div>
+
+  <script type="module" src="src/install.js"></script>
+  <script type="module" src="src/main.js"></script>
+  <script type="module">
+    // Installable, and it starts offline.
+    if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    // Phones: the menu closes again after a choice, and when you tap the map.
+    const panel = document.getElementById('settings');
+    const close = () => {
+      if (!document.body.classList.contains('touch') || panel.classList.contains('collapsed')) return;
+      panel.classList.add('collapsed');
+      document.getElementById('toggleSettings').textContent = '▸';
+    };
+    for (const id of ['aircraft', 'preset', 'look', 'weather', 'style', 'detail', 'controls']) document.getElementById(id).addEventListener('change', close);
+    for (const id of ['apBtn', 'giftFly']) document.getElementById(id).addEventListener('click', close);
+    new MutationObserver(() => { if (/^(?!Searching|Nothing|Search failed|Suche läuft|Nichts gefunden|Die Suche ist)./.test(document.getElementById('searchHint').textContent)) close(); })
+      .observe(document.getElementById('searchHint'), { childList: true, characterData: true, subtree: true });
+    document.addEventListener('pointerdown', (e) => { if (!panel.contains(e.target) && !e.target.closest('#touchUI')) close(); });
+  </script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generic Browser Flight Simulator: fly anywhere on earth</title>
+<meta name="description" content="Fly 15 aircraft over the real terrain of the whole earth. Free, in the browser, no account.">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#10182e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/tab.svg" type="image/svg+xml">
+<script type="module" src="src/install.js"></script>
+<style>
+@font-face { font-family: "Slot Head"; src: url("slotboard.ttf") format("truetype"); ascent-override: 91%; descent-override: 21%; line-gap-override: 0%; font-display: swap }
+:root { --ink: #10182e; --plate: #1d2a4b; --line: #fbfaf6; --hot: #e5316b; --sun: #ffd23a; --mute: #b3bfdc; color-scheme: dark }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--ink); color: #fff; font: 18px/1.55 "Avenir Next", "Segoe UI", system-ui, sans-serif; overflow-x: hidden }
+.in { max-width: 1320px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px) }
+h1, h2, dd, .play { font-family: "Slot Head", "Arial Narrow", sans-serif; font-style: italic; font-weight: 400; line-height: 1; margin: 0 }
+h1 { font-size: clamp(38px, 6.4vw, 88px); text-wrap: balance }
+h2 { font-size: clamp(32px, 4.2vw, 56px); text-wrap: balance }
+p { margin: .8em 0 0; max-width: 56ch; text-wrap: pretty }
+a { color: inherit; text-decoration-color: var(--hot); text-underline-offset: 4px }
+a:focus-visible { outline: 3px solid var(--sun); outline-offset: 5px }
+/* the printed dots of the menu, fading out below the title */
+header { position: relative; padding: clamp(28px, 5vw, 64px) 0 0 }
+header::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, #2a4a86 32%, transparent 35%) 0 0 / 14px 14px, radial-gradient(circle, #2a4a86 32%, transparent 35%) 7px 7px / 14px 14px; -webkit-mask: linear-gradient(200deg, #000, transparent 62%); mask: linear-gradient(200deg, #000, transparent 62%) }
+.top { display: grid; grid-template-columns: auto 1fr; gap: 20px clamp(28px, 5vw, 72px); align-items: center; margin-bottom: clamp(30px, 4vw, 52px) }
+.logo { display: block; width: clamp(190px, 25vw, 330px); height: auto }
+.top p { font-size: 20px }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 26px }
+.play { display: inline-block; background: var(--hot); color: #fff; text-decoration: none; font-size: 40px; padding: 14px 34px 12px; border-radius: 9px; box-shadow: 0 5px 0 #8c1440 }
+.play.get { border: 0; background: var(--plate); box-shadow: 0 5px 0 #080d1b; cursor: pointer }
+.play.get:hover { background: #2a3a63 }
+.play.get:active { box-shadow: 0 1px 0 #080d1b }
+.play[hidden] { display: none }
+.play:hover { background: #f0467d }
+.play:active { translate: 0 4px; box-shadow: 0 1px 0 #8c1440 }
+/* pictures sit in the frame the displays of the game have */
+figure { margin: 0; min-width: 0 }
+.pic { display: block; border-radius: 6px; border: 3px solid var(--line); box-shadow: 0 0 0 3px #060a16, 9px 10px 0 2px #060a16; cursor: zoom-in }
+img { display: block; max-width: 100%; height: auto }
+.pic img { width: 100%; border-radius: 3px }
+figcaption { margin-top: 17px; color: var(--mute); font-size: 16px }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin: clamp(40px, 5vw, 64px) 0 0 }
+.facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end }
+.facts dt { color: var(--mute) }
+dd { font-size: clamp(44px, 6vw, 80px); color: var(--sun) }
+section { padding-top: clamp(76px, 9vw, 132px) }
+.wide { margin-top: 34px }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 34px; margin-top: 34px }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 30px; margin-top: 34px }
+.side { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 34px clamp(28px, 4.5vw, 64px); align-items: center }
+.side.turn { grid-template-columns: minmax(0, 8fr) minmax(0, 5fr) }
+.side.turn > div:first-child { order: 2 }
+.phones { display: grid; grid-template-columns: repeat(2, minmax(0, 270px)); gap: 34px }
+.steps { margin: 0; padding-left: 1.3em; max-width: 56ch }
+.steps li { margin-top: .7em; padding-left: .3em }
+.steps li::marker { color: var(--sun); font-weight: 700 }
+code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px }
+.steps code { background: var(--plate); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere }
+pre { margin: 0; padding: 22px 24px; background: #060a16; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6 }
+table { border-collapse: collapse; margin-top: 28px; width: 100%; max-width: 620px; font-variant-numeric: tabular-nums }
+caption { text-align: left; color: var(--mute); font-size: 16px; padding-bottom: 8px }
+th, td { text-align: right; padding: 9px 0 9px 14px; border-bottom: 1px solid #33436c } th:first-child, td:first-child { text-align: left; padding-left: 0 } th { font-weight: 600 } td { white-space: nowrap } td:last-child { color: var(--sun) }
+.all { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px clamp(28px, 4vw, 56px); margin-top: 38px }
+h3 { font-size: 21px; line-height: 1.3; margin: 0; color: var(--sun) }
+.all ul { margin: 10px 0 0; padding: 0; list-style: none } .all li { margin-top: 7px; line-height: 1.45 }
+.end { margin-top: clamp(80px, 10vw, 140px); background: var(--plate); padding: clamp(44px, 6vw, 80px) 0 }
+.small { color: var(--mute); font-size: 16px }
+@media (max-width: 800px) {
+  .top, .two, .three, .side, .side.turn, .all { grid-template-columns: minmax(0, 1fr) }
+  .side.turn > div:first-child { order: 0 }
+  .facts { grid-template-columns: 1fr 1fr }
+  .phones { grid-template-columns: 1fr 1fr; gap: 22px }
+  table { font-size: 15px } th, td { padding-left: 9px }
+  pre { padding: 16px; font-size: 13px } pre code { font-size: inherit }
+}
+@media (prefers-reduced-motion: no-preference) { .play { transition: translate .08s, box-shadow .08s } }
+@page { size: A4; margin: 12mm }
+@media print {
+  :root { --ink: #fff; --plate: #fff; --line: #ddd; --mute: #555; --sun: #b3164c; color-scheme: light }
+  body { color: #111; font-size: 11pt } header::before { display: none } .pic { box-shadow: none; border-width: 1px }
+  section, .end { padding: 0; margin-top: 11mm } figure, .side, .facts, .make, .all > div, table, .end { break-inside: avoid } .end .go { display: none } .steps code, pre { background: #f3f3f3; font-size: 9.5pt } h2 { break-after: avoid; font-size: 24pt }
+}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <div class="top">
+    <img class="logo" src="logo.svg" width="330" height="176" alt="Generic Browser Flight Simulator">
+    <div>
+      <h1>Pick a place. Fly there</h1>
+      <p>A flight simulator over the real terrain of the whole earth, with the map laid over the mountains. It runs in the browser and costs nothing.</p>
+      <div class="go"><a class="play" href="fly.html">Fly</a><button class="play get" type="button" data-install hidden>Install</button><span class="small">No account, no ads. Keyboard, controller or phone.</span></div>
+    </div>
+  </div>
+  <figure><a class="pic" href="docs/marketing/img/glide-2x.webp"><img src="docs/marketing/img/glide.webp" srcset="docs/marketing/img/glide.webp 1280w, docs/marketing/img/glide-2x.webp 2304w" sizes="(max-width: 1320px) 94vw, 1240px" width="1280" height="720" alt="Paraglider above Lake Annecy, with villages on the shore and hills behind"></a></figure>
+  <dl class="facts">
+    <div><dt>aircraft</dt><dd>15</dd></div>
+    <div><dt>airfields to land on</dt><dd>20</dd></div>
+    <div><dt>kinds of weather</dt><dd>7</dd></div>
+    <div><dt>languages</dt><dd>2</dd></div>
+  </dl>
+</div></header>
+<main class="in">
+
+<section>
+  <h2>Aircraft nobody has flown before</h2>
+  <p>A jumbo with a whale’s tail, a water bomber with a beak, a bicycle under three box kites: twelve of the fifteen are invented for this simulator. Each one flies its own way, and its engine is worked out live rather than played from a recording.</p>
+  <div class="wide"><figure><a class="pic" href="docs/marketing/img/fleet-2x.webp"><img src="docs/marketing/img/fleet.webp" srcset="docs/marketing/img/fleet.webp 1280w, docs/marketing/img/fleet-2x.webp 2304w" sizes="(max-width: 1320px) 94vw, 1240px" width="1280" height="720" loading="lazy" alt="The twelve invented aircraft with their names: Grand Marlow, Pipkin, Longshanks, Bumbletub, Cloudwhale, Zipwing, Silverquill, Thistledown, Cloudberry, Twinwhisk, Splashbeak and Aunt Clara"></a><figcaption>Also on board: a hot-air balloon, a paraglider and Santa’s sleigh</figcaption></figure></div>
+  <div class="two"><figure><a class="pic" href="docs/marketing/img/hero-2x.webp"><img src="docs/marketing/img/hero.webp" srcset="docs/marketing/img/hero.webp 1280w, docs/marketing/img/hero-2x.webp 2304w" sizes="(max-width: 800px) 94vw, (max-width: 1320px) 46vw, 605px" width="1280" height="720" loading="lazy" alt="The airliner Grand Marlow above the lakes at the edge of the Alps"></a><figcaption>The Grand Marlow at the edge of the Alps</figcaption></figure><figure><a class="pic" href="docs/marketing/img/real-2x.webp"><img src="docs/marketing/img/real.webp" srcset="docs/marketing/img/real.webp 1280w, docs/marketing/img/real-2x.webp 2304w" sizes="(max-width: 800px) 94vw, (max-width: 1320px) 46vw, 605px" width="1280" height="720" loading="lazy" alt="The jumbo Cloudwhale between the rock walls of Yosemite Valley"></a><figcaption>The Cloudwhale in Yosemite Valley</figcaption></figure><figure><a class="pic" href="docs/marketing/img/balloon-2x.webp"><img src="docs/marketing/img/balloon.webp" srcset="docs/marketing/img/balloon.webp 1280w, docs/marketing/img/balloon-2x.webp 2304w" sizes="(max-width: 800px) 94vw, (max-width: 1320px) 46vw, 605px" width="1280" height="720" loading="lazy" alt="Hot-air balloon over the Dolomites"></a><figcaption>Drifting over the Dolomites</figcaption></figure><figure><a class="pic" href="docs/marketing/img/heli-2x.webp"><img src="docs/marketing/img/heli.webp" srcset="docs/marketing/img/heli.webp 1280w, docs/marketing/img/heli-2x.webp 2304w" sizes="(max-width: 800px) 94vw, (max-width: 1320px) 46vw, 605px" width="1280" height="720" loading="lazy" alt="The helicopter Twinwhisk beside a steep slope above a Norwegian fjord"></a><figcaption>Along the Geirangerfjord</figcaption></figure></div>
+</section>
+
+<section class="side turn">
+  <div><h2>Put the fires out</h2><p>Skim a lake with the water bomber, fill the tanks and open the doors over the flames. Or switch on the autopilot and watch it do the whole round.</p><p>In December, Santa’s sleigh drops presents on the roofs you choose.</p></div>
+  <figure><a class="pic" href="docs/marketing/img/fire-2x.webp"><img src="docs/marketing/img/fire.webp" srcset="docs/marketing/img/fire.webp 1280w, docs/marketing/img/fire-2x.webp 2304w" sizes="(max-width: 800px) 94vw, (max-width: 1320px) 58vw, 760px" width="1280" height="720" loading="lazy" alt="The water bomber Splashbeak, with a beak for a nose, low over the Lac de Sainte-Croix"></a></figure>
+</section>
+
+<section class="side">
+  <div><h2>Tilt your phone to steer</h2><p>Hold it sideways and turn it like a steering wheel, or use the joystick on the screen. On a computer, an Xbox controller works at once.</p></div>
+  <figure><a class="pic" href="docs/marketing/img/phone-2x.webp"><img src="docs/marketing/img/phone.webp" srcset="docs/marketing/img/phone.webp 1000w, docs/marketing/img/phone-2x.webp 1688w" sizes="(max-width: 800px) 94vw, (max-width: 1320px) 58vw, 760px" width="1000" height="462" loading="lazy" alt="Helicopter in the mountains on a phone, with joystick, throttle and buttons"></a></figure>
+</section>
+
+<section>
+  <h2>Three ways to draw it</h2>
+  <p>Realistic, manga with ink and printed dots, or a bright drift comic. Change it in flight.</p>
+  <div class="wide"><figure><a class="pic" href="docs/marketing/img/drift-2x.webp"><img src="docs/marketing/img/drift.webp" srcset="docs/marketing/img/drift.webp 1280w, docs/marketing/img/drift-2x.webp 2304w" sizes="(max-width: 1320px) 94vw, 1240px" width="1280" height="720" loading="lazy" alt="The supersonic Silverquill in front of a green comic mountain with ink outlines"></a><figcaption>The Silverquill at Mount Everest, drawn as a comic</figcaption></figure></div>
+</section>
+
+<section id="everything">
+  <h2>Everything in the simulator</h2>
+  <div class="all">
+    <div><h3>Where to</h3><ul><li>Any place on earth, by search</li><li>19 real runways and an invented one</li><li>Houses from OpenStreetMap</li><li>Overview map with your route</li></ul></div>
+    <div><h3>Autopilot</h3><ul><li>Takes off, flies there and lands</li><li>Goes around if the approach fails</li><li>Up to eight times as fast</li><li>Skips ahead when you tap the route</li></ul></div>
+    <div><h3>Air</h3><ul><li>Wind, gusts and thermals</li><li>Rain, thunderstorm, fog and snow</li><li>A cloud layer to fly through</li><li>Winch launch and ridge lift for gliders</li></ul></div>
+    <div><h3>Controls</h3><ul><li>Keyboard and mouse</li><li>Game controller, with rumble</li><li>Tilting or a touch joystick</li><li>Easy and realistic helicopter</li></ul></div>
+    <div><h3>Views</h3><ul><li>From behind, cockpit, far and side</li><li>Look round and zoom at any time</li></ul></div>
+    <div><h3>Your data</h3><ul><li>No server, no account, no tracking</li><li>Settings stay in your browser</li></ul></div>
+  </div>
+</section>
+</main>
+
+<footer class="end"><div class="in">
+  <h2>Ready for take-off</h2>
+  <p>Terrain, maps and houses are loaded while you fly, so it needs a connection. The map services see your internet address and the area you fly over, and a place search goes to OpenStreetMap.</p>
+  <p>Generic Browser Flight Simulator is open source under the MIT licence: use it, change it, share it. It is a game and not made for training.</p>
+  <div class="go"><a class="play" href="fly.html">Fly</a></div>
+  <p class="small">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, map style © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA), houses © <a href="https://openmaptiles.org/">OpenMapTiles</a>, <a href="https://openfreemap.org/">OpenFreeMap</a>. Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Tilezen Joerd</a>. Not connected to any maker or operator of the aircraft shown.</p>
+</div></footer>
+</body>
+</html>
